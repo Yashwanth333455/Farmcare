@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#214c36">
+  <title>FarmCare — Crop care for every farmer</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#home">
+        <span class="mark"><span data-icon="sprout"></span></span>FarmCare
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#home">Home</a>
+        <a href="#about">About</a>
+        <a id="mycrop" href="#crop" hidden>My Crop</a>
+        <span id="loc-pill" class="loc-pill" hidden></span>
+        <a class="login" id="account" href="#login">
+          <span data-icon="user-round"></span><span>Login</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div id="landing">
+      <section class="hero wrap">
+        <img fetchpriority="high" class="hero-photo" src="https://images.unsplash.com/photo-1665756868729-a39725b62c47?auto=format&fit=crop&w=2000&q=85" alt="Sunlight across cultivated green fields, photographed by Antonio Lapa on Unsplash">
+        <div class="hero-copy">
+          <h1>Grow Better.<br><em>Farm Smarter.</em></h1>
+          <p>Your simple farming companion. Get dataset-backed crop care, country-specific reminders, remedies, and downloadable Excel &amp; PDF schedules.</p>
+          <div class="actions">
+            <a class="btn light" href="#start">Get Started <span data-icon="arrow-right"></span></a>
+            <a class="btn outline" href="#about">Learn More</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="about wrap" id="about">
+        <div>
+          <h2>Making Crop Care Simpler for Every Farmer</h2>
+          <p>FarmCare connects your location and crop details to a curated Microsoft Excel agricultural database covering Indian Subcontinent farming and indoor/garden plants, generating timely reminders for watering, fertilizing, pruning, and pest/disease remedies.</p>
+          <div class="benefit">
+            <span data-icon="sprout"></span>
+            <div>
+              <h3>Location-Aware Crop Care</h3>
+              <p>Sign up or log in with your location (or GPS) to filter crops for your country and compare practices across other regions.</p>
+            </div>
+          </div>
+          <div class="benefit">
+            <span data-icon="calendar-days"></span>
+            <div>
+              <h3>Timely Reminders &amp; Excel/PDF Reports</h3>
+              <p>Track watering, fertilizing, pruning, and IPM tasks with downloadable Excel spreadsheets and PDF schedules.</p>
+            </div>
+          </div>
+        </div>
+        <img loading="lazy" src="https://images.pexels.com/photos/34594551/pexels-photo-34594551.jpeg?auto=compress&cs=tinysrgb&w=1000" alt="Green farm fields photographed by Thái Trường Giang on Pexels">
+      </section>
+    </div>
+
+    <section id="screen" hidden></section>
+  </main>
+
+  <footer>
+    <div class="wrap bar">
+      <a class="brand" href="#home"><span class="mark"><span data-icon="sprout"></span></span>FarmCare</a>
+      <span>© 2026 FarmCare — Excel-Backed Plant Care Reminder System</span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets & environment variables
+.env
+.env.*
+!.env.example
+
+# User-specific runtime data, accounts, subscriptions & generated reports
+data/
+exports/
+*.log
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
