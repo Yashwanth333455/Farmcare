@@ -324,6 +324,9 @@ def test_frontend_static_assets_served() -> None:
     assert "restoreUserDashboardState" in js_text
     assert "handleRedirectCallback" in js_text
     assert "@clerk/clerk-js@5" in js_text
+    assert "ALLOWED_ICONS" in js_text
+    assert "syncSessionFromCookie" in js_text
+    assert "d.loc" not in js_text
     assert "setup-totp-btn" not in js_text
     assert "#mycrop" in js_text
 
@@ -550,4 +553,47 @@ def test_dynamic_maintenance_checklist_and_excel_history_sync(tmp_path, monkeypa
     subs_b = client.get("/api/reminders/subscriptions", params={"user_id": "user_B"}).json()["subscriptions"]
     assert len(subs_a) == 1 and subs_a[0]["plant_or_crop"] == "Wheat"
     assert len(subs_b) == 1 and subs_b[0]["plant_or_crop"] == "Banana"
+
+
+def test_security_httponly_cookie_and_excel_formula_sanitization(tmp_path, monkeypatch) -> None:
+    from app.services import auth_service as auth_mod
+    from app.services import reminder_engine as re_mod
+
+    monkeypatch.setattr(auth_mod.auth_service, "users_path", tmp_path / "sec_users.xlsx")
+    monkeypatch.setattr(re_mod.subscription_store, "path", tmp_path / "sec_subs.xlsx")
+    auth_mod.auth_service.sessions.clear()
+
+    # 1. Login sets HttpOnly farmcare_session cookie and authenticates /api/auth/me without Authorization header
+    login_res = client.post(
+        "/api/auth/gmail",
+        json={"gmail": "sec.farmer@gmail.com", "name": "Sec Farmer", "location": "Pune, India"},
+    )
+    assert login_res.status_code == 200
+    assert "farmcare_session=" in (login_res.headers.get("set-cookie") or "")
+    assert "httponly" in (login_res.headers.get("set-cookie") or "").lower()
+
+    me_res = client.get("/api/auth/me")
+    assert me_res.status_code == 200
+    assert me_res.json()["user"]["identity"] == "sec.farmer@gmail.com"
+
+    logout_res = client.post("/api/auth/logout")
+    assert logout_res.status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+
+    # 2. Excel formula-injection payloads are neutralized before writing to .xlsx
+    bad_log = client.post(
+        "/api/maintenance/logs",
+        json={
+            "user_id": "sec_user",
+            "plant_or_crop": "Rice",
+            "location": "Hyderabad, India",
+            "activity_type": "checklist",
+            "task_title": "=CMD|'/C calc'!A0",
+            "notes": "+1+1",
+        },
+    )
+    assert bad_log.status_code == 200
+    saved = bad_log.json()["log"]
+    assert saved["task_title"].startswith("'=CMD")
+    assert saved["notes"].startswith("'+1+1")
 

@@ -34,10 +34,10 @@ class LocationResolution(BaseModel):
 
 
 class CarePlanRequest(BaseModel):
-    plant_or_crop: str = Field(..., description="Plant or crop name (e.g., 'Wheat', 'Rice', 'Aloe vera', 'Tomato', 'Tulsi')")
-    location: Optional[str] = Field(default=None, description="User location string (e.g., 'Hyderabad, India')")
-    country: Optional[str] = Field(default=None, description="Country name if explicitly provided")
-    region: Optional[str] = Field(default=None, description="Optional region/state")
+    plant_or_crop: str = Field(..., min_length=1, max_length=120, description="Plant or crop name (e.g., 'Wheat', 'Rice', 'Aloe vera', 'Tomato', 'Tulsi')")
+    location: Optional[str] = Field(default=None, max_length=160, description="User location string (e.g., 'Hyderabad, India')")
+    country: Optional[str] = Field(default=None, max_length=80, description="Country name if explicitly provided")
+    region: Optional[str] = Field(default=None, max_length=100, description="Optional region/state")
     latitude: Optional[float] = None
     longitude: Optional[float] = None
 
@@ -49,10 +49,10 @@ class CarePlanRequest(BaseModel):
     reference_date: Optional[date] = Field(default=None, description="Date to evaluate reminders against (defaults to today)")
 
     current_soil_moisture_pct: Optional[float] = Field(default=None, description="Current soil moisture %")
-    observed_health_notes: Optional[str] = Field(default=None, description="Observed symptom e.g. 'Yellowing leaves', 'Wilting'")
-    observed_pest: Optional[str] = Field(default=None, description="Observed pest e.g. 'Aphids', 'Whiteflies'")
-    pest_severity: Optional[str] = Field(default=None, description="Low, Moderate, or High")
-    crop_disease_status: Optional[str] = Field(default=None, description="None, Mild, Moderate, or Severe")
+    observed_health_notes: Optional[str] = Field(default=None, max_length=160, description="Observed symptom e.g. 'Yellowing leaves', 'Wilting'")
+    observed_pest: Optional[str] = Field(default=None, max_length=160, description="Observed pest e.g. 'Aphids', 'Whiteflies'")
+    pest_severity: Optional[str] = Field(default=None, max_length=40, description="Low, Moderate, or High")
+    crop_disease_status: Optional[str] = Field(default=None, max_length=40, description="None, Mild, Moderate, or Severe")
 
     @field_validator(
         "sowing_date",
@@ -147,17 +147,17 @@ class CarePlanResponse(BaseModel):
 
 
 class SubscriptionCreate(BaseModel):
-    user_id: str = Field(default="default_user")
-    plant_or_crop: str
-    nickname: Optional[str] = None
-    location: str
+    user_id: str = Field(default="default_user", max_length=120)
+    plant_or_crop: str = Field(..., min_length=1, max_length=120)
+    nickname: Optional[str] = Field(default=None, max_length=160)
+    location: str = Field(..., min_length=1, max_length=160)
     sowing_date: Optional[date] = None
     last_watered_date: Optional[date] = None
     last_fertilized_date: Optional[date] = None
     last_pruned_date: Optional[date] = None
     current_soil_moisture_pct: Optional[float] = None
-    observed_health_notes: Optional[str] = None
-    observed_pest: Optional[str] = None
+    observed_health_notes: Optional[str] = Field(default=None, max_length=160)
+    observed_pest: Optional[str] = Field(default=None, max_length=160)
 
 
 class MarkCareDoneRequest(BaseModel):

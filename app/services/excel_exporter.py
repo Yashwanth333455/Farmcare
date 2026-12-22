@@ -12,6 +12,7 @@ from openpyxl.utils import get_column_letter
 
 from app.config import EXPORTS_DIR
 from app.models import CarePlanResponse
+from app.services.excel_db_service import sanitize_excel_cell
 
 THIN_BORDER = Border(
     left=Side(style="thin", color="D1D5DB"),
@@ -80,10 +81,10 @@ def export_care_plan_to_excel(plan: CarePlanResponse) -> Path:
     ])
     for n in plan.notifications:
         ws2.append([
-            n.notification_id, n.category, n.priority, n.status,
-            n.title, n.message, n.due_date, n.days_until_due,
+            sanitize_excel_cell(n.notification_id, 64), sanitize_excel_cell(n.category, 64), n.priority, n.status,
+            sanitize_excel_cell(n.title, 240), sanitize_excel_cell(n.message, 500), n.due_date, n.days_until_due,
             n.interval_days if n.interval_days is not None else "N/A",
-            n.recommended_action, n.dataset_basis,
+            sanitize_excel_cell(n.recommended_action, 500), sanitize_excel_cell(n.dataset_basis, 300),
         ])
     _style_table_sheet(ws2, "0D47A1")
     for r in range(2, ws2.max_row + 1):
@@ -141,7 +142,11 @@ def export_care_plan_to_excel(plan: CarePlanResponse) -> Path:
         ws_chk = wb.create_sheet("Crop_Maintenance_Checklist")
         ws_chk.append(["Task ID", "Category", "Priority", "Task", "Details", "Frequency", "Dataset Source"])
         for t in plan.maintenance_checklist:
-            ws_chk.append([t.task_id, t.category, t.priority, t.title, t.details, t.frequency, t.dataset_source])
+            ws_chk.append([
+                sanitize_excel_cell(t.task_id, 80), sanitize_excel_cell(t.category, 80), t.priority,
+                sanitize_excel_cell(t.title, 240), sanitize_excel_cell(t.details, 500),
+                sanitize_excel_cell(t.frequency, 120), sanitize_excel_cell(t.dataset_source, 200),
+            ])
         _style_table_sheet(ws_chk, "1B5E20")
 
     # Sheet 7: Dataset_Records_Fetched

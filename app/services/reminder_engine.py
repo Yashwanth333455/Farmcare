@@ -19,7 +19,7 @@ from app.models import (
     ReminderNotification,
 )
 from app.services.comparison_service import build_country_comparisons
-from app.services.excel_db_service import ExcelDatabaseService, db_service
+from app.services.excel_db_service import ExcelDatabaseService, db_service, sanitize_excel_cell
 from app.services.location_service import resolve_location
 
 
@@ -874,17 +874,17 @@ class SubscriptionStore:
         sub_id = f"SUB-{uuid.uuid4().hex[:8].upper()}"
         record = {
             "subscription_id": sub_id,
-            "user_id": payload.get("user_id", "default_user"),
-            "plant_or_crop": payload["plant_or_crop"],
-            "nickname": payload.get("nickname") or payload["plant_or_crop"],
-            "location": payload["location"],
+            "user_id": sanitize_excel_cell(payload.get("user_id", "default_user"), 120),
+            "plant_or_crop": sanitize_excel_cell(payload["plant_or_crop"], 120),
+            "nickname": sanitize_excel_cell(payload.get("nickname") or payload["plant_or_crop"], 160),
+            "location": sanitize_excel_cell(payload["location"], 160),
             "sowing_date": payload.get("sowing_date").isoformat() if payload.get("sowing_date") else "",
             "last_watered_date": payload.get("last_watered_date").isoformat() if payload.get("last_watered_date") else "",
             "last_fertilized_date": payload.get("last_fertilized_date").isoformat() if payload.get("last_fertilized_date") else "",
             "last_pruned_date": payload.get("last_pruned_date").isoformat() if payload.get("last_pruned_date") else "",
             "current_soil_moisture_pct": payload.get("current_soil_moisture_pct"),
-            "observed_health_notes": payload.get("observed_health_notes") or "",
-            "observed_pest": payload.get("observed_pest") or "",
+            "observed_health_notes": sanitize_excel_cell(payload.get("observed_health_notes") or "", 160),
+            "observed_pest": sanitize_excel_cell(payload.get("observed_pest") or "", 160),
             "created_at": datetime.now().isoformat(timespec="seconds"),
         }
         wb = openpyxl.load_workbook(self.path)
@@ -932,15 +932,15 @@ class MaintenanceLogStore:
         )
         record = {
             "log_id": f"LOG-{uuid.uuid4().hex[:8].upper()}",
-            "user_id": payload.get("user_id") or "default_user",
-            "subscription_id": payload.get("subscription_id") or "",
-            "plant_or_crop": payload["plant_or_crop"],
-            "location": payload.get("location") or "",
-            "activity_type": payload.get("activity_type") or "checklist",
-            "task_id": payload.get("task_id") or "",
-            "task_title": payload["task_title"],
+            "user_id": sanitize_excel_cell(payload.get("user_id") or "default_user", 120),
+            "subscription_id": sanitize_excel_cell(payload.get("subscription_id") or "", 64),
+            "plant_or_crop": sanitize_excel_cell(payload["plant_or_crop"], 120),
+            "location": sanitize_excel_cell(payload.get("location") or "", 160),
+            "activity_type": sanitize_excel_cell(payload.get("activity_type") or "checklist", 40),
+            "task_id": sanitize_excel_cell(payload.get("task_id") or "", 80),
+            "task_title": sanitize_excel_cell(payload["task_title"], 240),
             "completed_date": completed_iso,
-            "notes": payload.get("notes") or "",
+            "notes": sanitize_excel_cell(payload.get("notes") or "", 400),
             "logged_at": datetime.now().isoformat(timespec="seconds"),
         }
         wb = openpyxl.load_workbook(self.sub_store.path)

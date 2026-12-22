@@ -16,11 +16,16 @@ const store = {
   }
 };
 
-let auth = store.read('auth') || { token: null, user: null };
+const storedAuth = store.read('auth');
+let inMemoryToken = null;
+let auth = storedAuth?.user ? { user: storedAuth.user, hasSession: true } : { user: null, hasSession: false };
 store.remove('farm');
 store.remove('carePlan');
+function isSignedIn() {
+  return Boolean(auth?.user && (auth?.hasSession || inMemoryToken));
+}
 function currentUserId() {
-  return auth?.token && auth?.user?.user_id ? auth.user.user_id : null;
+  return isSignedIn() && auth?.user?.user_id ? auth.user.user_id : null;
 }
 let farm = currentUserId() ? store.read(`farm:${currentUserId()}`) : null;
 let carePlan = currentUserId() ? store.read(`carePlan:${currentUserId()}`) : null;
@@ -58,20 +63,30 @@ async function api(path, options = {}) {
   if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  if (auth?.token) {
-    headers['Authorization'] = `Bearer ${auth.token}`;
+  if (inMemoryToken && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${inMemoryToken}`;
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: API_BASE ? 'include' : 'same-origin',
+    ...options,
+    headers
+  });
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
+    let msg = res.status >= 500
+      ? 'Server error. Please try again shortly.'
+      : `Request failed (${res.status})`;
     try {
       const err = await res.json();
-      if (Array.isArray(err.detail)) {
-        msg = err.detail.map(d => `${(d.loc || []).slice(1).join('.') || 'field'}: ${d.msg}`).join('; ');
-      } else if (err.detail && typeof err.detail === 'object') {
-        msg = JSON.stringify(err.detail);
-      } else {
-        msg = err.detail || err.message || msg;
+      if (res.status < 500) {
+        if (Array.isArray(err.detail)) {
+          msg = err.detail.map(d => (d && typeof d.msg === 'string' ? d.msg : '')).filter(Boolean).join('; ') || 'Please check your input and try again.';
+        } else if (err.detail && typeof err.detail === 'object') {
+          msg = 'Request could not be processed. Please review your input.';
+        } else if (typeof err.detail === 'string' && err.detail.trim()) {
+          msg = err.detail;
+        } else if (typeof err.message === 'string' && err.message.trim()) {
+          msg = err.message;
+        }
       }
     } catch {}
     throw new Error(msg);
@@ -83,7 +98,10 @@ async function api(path, options = {}) {
 
 function saveAuth(newAuth) {
   const prevUid = currentUserId();
-  auth = newAuth || { token: null, user: null };
+  inMemoryToken = newAuth?.token || null;
+  const userObj = newAuth?.user || null;
+  auth = userObj ? { user: userObj, hasSession: true } : { user: null, hasSession: false };
+  // Never persist raw session tokens in localStorage; backend uses HttpOnly cookie
   storageOK = store.write('auth', auth);
   const nextUid = currentUserId();
   if (!nextUid) {
@@ -97,6 +115,27 @@ function saveAuth(newAuth) {
     carePlan = store.read(`carePlan:${nextUid}`);
   }
   updateHeaderState();
+}
+
+async function syncSessionFromCookie() {
+  if (!auth?.user || clerkInstance?.user) return;
+  try {
+    const me = await api('/api/auth/me');
+    if (me?.user) {
+      saveAuth({ user: me.user, token: inMemoryToken });
+    }
+  } catch {
+    saveAuth({ token: null, user: null });
+  }
+}
+
+async function serverLogout() {
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+  if (clerkInstance?.user) {
+    try { await clerkInstance.signOut(); } catch {}
+  }
+  clerkPendingLocation = false;
+  saveAuth({ token: null, user: null });
 }
 
 async function restoreUserDashboardState() {
@@ -225,7 +264,7 @@ async function initClerk() {
 
       clerkInstance.addListener(async ({ user, session }) => {
         if (clerkBooting) return;
-        if (user && session && (!auth?.token || auth?.user?.user_id !== user.id)) {
+        if (user && session && (!isSignedIn() || auth?.user?.user_id !== user.id)) {
           const res = await syncClerkUserWithBackend();
           if (res?.status === 'ok') {
             history.replaceState(null, '', '/#account');
@@ -233,8 +272,8 @@ async function initClerk() {
             history.replaceState(null, '', '/#login');
           }
           render();
-        } else if (!user && auth?.token && auth?.user?.auth_provider === 'clerk_gmail') {
-          saveAuth({ token: null, user: null });
+        } else if (!user && isSignedIn() && auth?.user?.auth_provider === 'clerk_gmail') {
+          await serverLogout();
           render();
         }
       });
@@ -266,6 +305,7 @@ async function syncClerkUserWithBackend(extraLoc = null) {
 
       const res = await fetch(`${API_BASE}/api/auth/clerk/sync`, {
         method: 'POST',
+        credentials: API_BASE ? 'include' : 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${jwtToken}`
@@ -338,7 +378,7 @@ function persistPlan(plan) {
 }
 
 function updateHeaderState() {
-  const signedIn = Boolean(auth?.token && auth?.user);
+  const signedIn = isSignedIn();
   const pill = $('#loc-pill');
   const loc = signedIn ? (auth?.user?.location || carePlan?.location) : null;
   if (loc?.resolved && loc?.country) {
@@ -352,29 +392,33 @@ function updateHeaderState() {
   $('#account span:last-child').textContent = signedIn ? (auth.user.name.split(' ')[0] || 'Account') : 'Login';
 }
 
+const ALLOWED_ICONS = new Set(['arrow-right', 'calendar-days', 'sprout', 'user-round']);
+
 function icons() {
   document.querySelectorAll('[data-icon]').forEach(el => {
+    const iconName = String(el.dataset.icon || '').trim();
+    if (!ALLOWED_ICONS.has(iconName)) return;
     el.classList.add('icon');
-    el.style.setProperty('--icon', `url("/icons/${el.dataset.icon}.svg")`);
+    el.style.setProperty('--icon', `url("/icons/${iconName}.svg")`);
     el.setAttribute('aria-hidden', 'true');
   });
 }
 
 function field(label, key, attrs = '', value = '') {
-  return `<label class="field">${label}<input name="${key}" value="${esc(value)}" ${attrs}></label>`;
+  return `<label class="field">${esc(label)}<input name="${esc(key)}" value="${esc(value)}" ${attrs}></label>`;
 }
 
 function select(label, key, options, currentVal = '') {
   const val = currentVal || draft[key] || '';
-  return `<label class="field">${label}<select name="${key}" required><option value="">Choose an option</option>${options.map(x => `<option value="${esc(x)}" ${val === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+  return `<label class="field">${esc(label)}<select name="${esc(key)}" required><option value="">Choose an option</option>${options.map(x => `<option value="${esc(x)}" ${val === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
 }
 
 function check(label, name, value, checked = false) {
-  return `<label class="choice"><input type="checkbox" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${label}</label>`;
+  return `<label class="choice"><input type="checkbox" name="${esc(name)}" value="${esc(value)}" ${checked ? 'checked' : ''}>${esc(label)}</label>`;
 }
 
 function panel(title, body, top = '') {
-  screen.innerHTML = `<article class="panel">${top}<h1 class="title" tabindex="-1">${title}</h1>${body}</article>`;
+  screen.innerHTML = `<article class="panel">${top}<h1 class="title" tabindex="-1">${esc(title)}</h1>${body}</article>`;
 }
 
 function focusTitle() {
@@ -674,7 +718,7 @@ async function wizard() {
 
 // --- Authentication (Password, Gmail, Google Authenticator 2FA + Location Logic) ---
 async function account(route) {
-  const signedIn = Boolean(auth?.token && auth?.user);
+  const signedIn = isSignedIn();
 
   if (route === 'account' && signedIn) {
     const u = auth.user;
@@ -732,11 +776,7 @@ async function account(route) {
     };
 
     $('#logout-btn').onclick = async () => {
-      if (clerkInstance?.user) {
-        try { await clerkInstance.signOut(); } catch {}
-      }
-      clerkPendingLocation = false;
-      saveAuth({ token: null, user: null });
+      await serverLogout();
       location.hash = 'home';
     };
     return;
@@ -760,9 +800,7 @@ async function account(route) {
     const clf = $('#clerk-loc-form');
     wireLocationControls(clf);
     $('#clerk-signout-btn').onclick = async () => {
-      try { await clerkInstance.signOut(); } catch {}
-      clerkPendingLocation = false;
-      saveAuth({ token: null, user: null });
+      await serverLogout();
       location.hash = 'login';
     };
     clf.onsubmit = async e => {
@@ -810,9 +848,7 @@ async function account(route) {
     );
     $('#retry-sync-btn').onclick = () => render();
     $('#clerk-reset-btn').onclick = async () => {
-      try { await clerkInstance.signOut(); } catch {}
-      clerkPendingLocation = false;
-      saveAuth({ token: null, user: null });
+      await serverLogout();
       render();
     };
     return;
@@ -1341,9 +1377,9 @@ async function dashboard(route) {
 
   screen.innerHTML = `
     <div class="dash">
-      <h1 class="title" tabindex="-1">${pages[route]}</h1>
+      <h1 class="title" tabindex="-1">${esc(pages[route])}</h1>
       <nav class="dashnav" aria-label="Crop information sections">
-        ${Object.entries(pages).map(([k, v]) => `<a href="#${k}" ${k === route ? 'aria-current="page"' : ''}>${v}</a>`).join('')}
+        ${Object.entries(pages).map(([k, v]) => `<a href="#${esc(k)}" ${k === route ? 'aria-current="page"' : ''}>${esc(v)}</a>`).join('')}
       </nav>
       ${content[route]()}
       <p id="save-status" role="status">${storageOK ? '' : 'Browser storage is unavailable.'}</p>
@@ -1507,7 +1543,7 @@ async function render() {
     else if (location.pathname.startsWith('/login')) route = 'login';
     else route = 'home';
   }
-  const signedIn = Boolean(auth?.token && auth?.user);
+  const signedIn = isSignedIn();
   if (route === 'guidance') route = (signedIn && farm) ? 'crop' : 'home';
   if (!['home', 'about', 'start', 'edit', 'account', 'login', 'register', 'forgot', ...Object.keys(pages)].includes(route)) route = 'home';
   if (clerkInstance?.user && clerkPendingLocation && !['home', 'about'].includes(route)) route = 'login';
@@ -1589,4 +1625,7 @@ if (
   screen.hidden = false;
   panel('Loading FarmCare...', '<p class="note">Connecting your account and loading FarmCare...</p>');
 }
-initClerk().then(() => restoreUserDashboardState()).finally(() => render());
+initClerk()
+  .then(() => syncSessionFromCookie())
+  .then(() => restoreUserDashboardState())
+  .finally(() => render());

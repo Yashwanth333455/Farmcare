@@ -8,9 +8,23 @@ from statistics import mean
 from typing import Any, Optional
 
 import openpyxl
+import re
 
 from app.config import MASTER_EXCEL_DB
 from app.models import LocationResolution, RemedyItem
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_excel_cell(val: Any, max_len: int = 500) -> Any:
+    """Strip control characters and neutralize Excel formula-injection prefixes on untrusted text."""
+    if val is None or isinstance(val, (int, float, bool)):
+        return val
+    text = _CTRL_CHARS_RE.sub("", str(val)).strip()[:max_len]
+    if text and text[0] in _FORMULA_PREFIXES:
+        return "'" + text
+    return text
 
 
 def _norm(val: Any) -> str:

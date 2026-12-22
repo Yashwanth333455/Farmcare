@@ -29,7 +29,7 @@ from app.models import (
     LoginRequest,
     RegisterRequest,
 )
-from app.services.excel_db_service import db_service
+from app.services.excel_db_service import db_service, sanitize_excel_cell
 from app.services.location_service import resolve_location
 
 USER_HEADERS = [
@@ -209,7 +209,11 @@ class AuthService:
                 if _norm_identity(str(ws.cell(r, id_col).value or "")) == target:
                     row_idx = r
                     break
-            values = [record.get(h, "") for h in USER_HEADERS]
+            safe_cols = {"name", "identity", "email", "raw_location", "country", "subregion"}
+            values = [
+                sanitize_excel_cell(record.get(h, ""), 200) if h in safe_cols else record.get(h, "")
+                for h in USER_HEADERS
+            ]
             if row_idx is None:
                 ws.append(values)
             else:
